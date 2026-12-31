@@ -1,0 +1,255 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil utilisateur du cabinet médical (praticien ou administrateur).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "clinicName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["practitioner", "admin"] },
+        "rpps": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "clinicName", "role", "createdAt", "updatedAt"]
+    },
+    "Practitioner": {
+      "title": "Practitioner",
+      "description": "Praticien rattaché au cabinet médical.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "specialty": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "rpps": { "type": "string", "minLength": 6, "maxLength": 20 },
+        "room": { "type": "string", "maxLength": 40 },
+        "avatarUrl": { "type": "string", "maxLength": 300 },
+        "color": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "specialty", "rpps", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Fiche patient et synthèse du Dossier Médical Partagé (DMP).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "birthDate": { "type": "string", "minLength": 8, "maxLength": 12 },
+        "gender": { "type": "string", "enum": ["F", "M", "Autre"] },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 180 },
+        "nirMasked": { "type": "string", "maxLength": 32 },
+        "nirLast4": { "type": "string", "maxLength": 8 },
+        "mutuelle": { "type": "string", "maxLength": 100 },
+        "bloodType": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Inconnu"] },
+        "allergies": { "type": "array", "description": "Liste bornée d'allergies (max 20)." },
+        "medicalHistory": { "type": "string", "maxLength": 2000 },
+        "currentTreatments": { "type": "string", "maxLength": 1500 },
+        "weightKg": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "bloodPressure": { "type": "string", "maxLength": 20 },
+        "heartRate": { "type": "number" },
+        "consentDmp": { "type": "boolean" },
+        "consentSms": { "type": "boolean" },
+        "consentPush": { "type": "boolean" },
+        "consentTeleconsult": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "firstName", "lastName", "birthDate", "gender", "phone", "bloodType", "consentDmp", "consentSms", "consentPush", "consentTeleconsult", "createdAt", "updatedAt"]
+    },
+    "DmpEntry": {
+      "title": "DmpEntry",
+      "description": "Entrée clinique structurée dans le Dossier Médical Partagé (note SOAP, bilan, vaccination).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["consultation", "bilan", "vaccination", "courrier", "teleconsultation"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "practitionerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dateLabel": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "subjective": { "type": "string", "maxLength": 2000 },
+        "objective": { "type": "string", "maxLength": 2000 },
+        "assessment": { "type": "string", "maxLength": 1500 },
+        "plan": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientId", "category", "title", "practitionerName", "dateLabel", "createdAt", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Rendez-vous de l'agenda partagé et synchronisé avec l'application mobile patient.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "practitionerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "practitionerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 12 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "durationMinutes": { "type": "number" },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "mode": { "type": "string", "enum": ["presentiel", "teleconsultation"] },
+        "status": { "type": "string", "enum": ["planifie", "confirme", "en_attente", "termine", "annule"] },
+        "reminderSms": { "type": "boolean" },
+        "reminderPush": { "type": "boolean" },
+        "mobileBooked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientId", "patientName", "practitionerId", "practitionerName", "date", "startTime", "durationMinutes", "reason", "mode", "status", "reminderSms", "reminderPush", "mobileBooked", "createdAt", "updatedAt"]
+    },
+    "Prescription": {
+      "title": "Prescription",
+      "description": "Ordonnance électronique avec vérification allergique, signature et empreinte de vérification.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "practitionerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "rpps": { "type": "string", "minLength": 6, "maxLength": 20 },
+        "dateLabel": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "prescriptionNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "medications": { "type": "array", "description": "Liste bornée de lignes de médicaments (max 15)." },
+        "instructions": { "type": "string", "maxLength": 1500 },
+        "allergyChecked": { "type": "boolean" },
+        "allergyAlertNote": { "type": "string", "maxLength": 400 },
+        "signatureData": { "type": "string", "maxLength": 80000 },
+        "verificationHash": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["brouillon", "signee", "delivree"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientId", "patientName", "practitionerName", "rpps", "dateLabel", "prescriptionNumber", "medications", "allergyChecked", "status", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Facture de consultation sécurisée avec répartition AMO/AMC et signature électronique.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoiceNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "practitionerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "dateLabel": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "actCode": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "actLabel": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "amountTotal": { "type": "number" },
+        "amoPart": { "type": "number" },
+        "amcPart": { "type": "number" },
+        "tiersPayant": { "type": "boolean" },
+        "paymentMethod": { "type": "string", "enum": ["Carte Chifa / CIB", "Edahabia / BaridiMob", "Espèces", "Chèque", "Virement CCP", "Carte Vitale / CB", "Virement", "Tiers payant"] },
+        "status": { "type": "string", "enum": ["brouillon", "emise", "signee_payee", "en_retard"] },
+        "signatureData": { "type": "string", "maxLength": 80000 },
+        "signatureHash": { "type": "string", "maxLength": 128 },
+        "signedAtLabel": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "invoiceNumber", "patientId", "patientName", "practitionerName", "dateLabel", "actCode", "actLabel", "amountTotal", "amoPart", "amcPart", "tiersPayant", "paymentMethod", "status", "createdAt", "updatedAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Rappel automatisé par SMS ou notification push associé à un rendez-vous.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["sms", "push"] },
+        "scheduleOffset": { "type": "string", "enum": ["J-2", "J-1", "H-2", "Immediat"] },
+        "recipientMasked": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "status": { "type": "string", "enum": ["planifie", "envoye_simule", "lu", "echoue"] },
+        "sentAtLabel": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "patientId", "patientName", "channel", "scheduleOffset", "recipientMasked", "message", "status", "createdAt", "updatedAt"]
+    },
+    "TeleconsultMessage": {
+      "title": "TeleconsultMessage",
+      "description": "Message instantané échangé dans la salle de téléconsultation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appointmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["practitioner", "patient"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "timestampLabel": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "appointmentId", "senderRole", "senderName", "text", "timestampLabel", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Journal immuable d'audit RGPD retraçant les accès et modifications sur les données de santé.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "enum": ["consultation_dmp", "creation_patient", "modification_patient", "export_dmp", "consultation_nir", "emission_ordonnance", "signature_facture", "creation_rdv", "envoi_rappel", "session_teleconsult", "activation_licence", "tentative_copie_bloquee"] },
+        "resourceType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "resourceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "resourceLabel": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "details": { "type": "string", "maxLength": 400 },
+        "timestampLabel": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actorName", "action", "resourceType", "resourceId", "resourceLabel", "timestampLabel", "createdAt"]
+    },
+    "CabinetLicense": {
+      "title": "CabinetLicense",
+      "description": "Licence mono-cabinet et mono-poste verrouillée par empreinte matérielle/navigateur anti-copie.",
+      "type": "object",
+      "properties": {
+        "licenseKey": { "type": "string", "pattern": "^CMDZ-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clinicName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "wilaya": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "maxSeats": { "type": "number" },
+        "status": { "type": "string", "enum": ["disponible", "active", "revoquee"] },
+        "boundOwnerId": { "type": "string", "maxLength": 128 },
+        "boundEmail": { "type": "string", "maxLength": 180 },
+        "boundDeviceHash": { "type": "string", "maxLength": 128 },
+        "deviceLabel": { "type": "string", "maxLength": 120 },
+        "cnomNumber": { "type": "string", "maxLength": 32 },
+        "activatedAtLabel": { "type": "string", "maxLength": 40 },
+        "issuedByEmail": { "type": "string", "maxLength": 180 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "activationCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["licenseKey", "ownerId", "clinicName", "wilaya", "maxSeats", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Profil privé de chaque praticien connecté." },
+    "/practitioners/{practitionerId}": { "schema": { "$ref": "#/entities/Practitioner" }, "description": "Équipe médicale rattachée à l'espace cabinet." },
+    "/patients/{patientId}": { "schema": { "$ref": "#/entities/Patient" }, "description": "Registre patients et synthèses DMP isolés par cabinet." },
+    "/patients/{patientId}/dmpEntries/{entryId}": { "schema": { "$ref": "#/entities/DmpEntry" }, "description": "Notes cliniques structurées et bilans rattachés au dossier patient." },
+    "/appointments/{appointmentId}": { "schema": { "$ref": "#/entities/Appointment" }, "description": "Agenda partagé et créneaux synchronisés avec la vue mobile." },
+    "/prescriptions/{prescriptionId}": { "schema": { "$ref": "#/entities/Prescription" }, "description": "Ordonnances électroniques signées et vérifiables." },
+    "/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Factures de consultation, répartition AMO/AMC et signatures électroniques." },
+    "/reminders/{reminderId}": { "schema": { "$ref": "#/entities/Reminder" }, "description": "Rappels automatisés SMS et notifications push." },
+    "/teleconsultMessages/{messageId}": { "schema": { "$ref": "#/entities/TeleconsultMessage" }, "description": "Échanges écrits pendant les téléconsultations." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Journal immuable d'audit de conformité Loi 18-07 / RGPD." },
+    "/cabinetLicenses/{licenseKey}": { "schema": { "$ref": "#/entities/CabinetLicense" }, "description": "Licences mono-cabinet et verrouillage mono-PC anti-copie." }
+  }
+}

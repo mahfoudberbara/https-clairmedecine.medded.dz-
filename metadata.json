@@ -1,0 +1,6 @@
+{
+  "name": "ClairMed — Gestion de cabinet médical",
+  "description": "Application complète de gestion de cabinet médical avec agenda partagé, dossier médical partagé (DMP), compagnon mobile patient, rappels SMS et push, téléconsultations intégrées, prescriptions électroniques, facturation sécurisée avec signature électronique, tableau de bord analytique et conformité RGPD.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,568 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Global hardened primitives ───
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'mahfoudhberbara@gmail.com';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(data) {
+      return isSignedIn() && data.ownerId == request.auth.uid;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidBoundedStringArray(arr, maxSize) {
+      return arr is list && arr.size() <= maxSize && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    function ownsPatient(patientId) {
+      return isValidId(patientId)
+        && exists(/databases/$(database)/documents/patients/$(patientId))
+        && get(/databases/$(database)/documents/patients/$(patientId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsAppointment(appointmentId) {
+      return isValidId(appointmentId)
+        && exists(/databases/$(database)/documents/appointments/$(appointmentId))
+        && get(/databases/$(database)/documents/appointments/$(appointmentId)).data.ownerId == request.auth.uid;
+    }
+
+    // ─── Validation Blueprints ───
+    function isValidUserProfile(d) {
+      return d.keys().hasAll(['ownerId', 'displayName', 'clinicName', 'role', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'displayName', 'email', 'clinicName', 'role', 'rpps', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+        && isValidOptionalString(d, 'email', 180)
+        && d.clinicName is string && d.clinicName.size() >= 1 && d.clinicName.size() <= 160
+        && d.role in ['practitioner', 'admin']
+        && isValidOptionalString(d, 'rpps', 32)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPractitioner(d) {
+      return d.keys().hasAll(['ownerId', 'name', 'specialty', 'rpps', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'name', 'specialty', 'rpps', 'room', 'avatarUrl', 'color', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && d.name is string && d.name.size() >= 2 && d.name.size() <= 120
+        && d.specialty is string && d.specialty.size() >= 2 && d.specialty.size() <= 100
+        && d.rpps is string && d.rpps.size() >= 6 && d.rpps.size() <= 20
+        && isValidOptionalString(d, 'room', 40)
+        && isValidOptionalString(d, 'avatarUrl', 300)
+        && isValidOptionalString(d, 'color', 20)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPatient(d) {
+      return d.keys().hasAll(['ownerId', 'firstName', 'lastName', 'birthDate', 'gender', 'phone', 'bloodType', 'consentDmp', 'consentSms', 'consentPush', 'consentTeleconsult', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'firstName', 'lastName', 'birthDate', 'gender', 'phone', 'email', 'nirMasked', 'nirLast4', 'mutuelle', 'bloodType', 'allergies', 'medicalHistory', 'currentTreatments', 'weightKg', 'heightCm', 'bloodPressure', 'heartRate', 'consentDmp', 'consentSms', 'consentPush', 'consentTeleconsult', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && d.firstName is string && d.firstName.size() >= 1 && d.firstName.size() <= 80
+        && d.lastName is string && d.lastName.size() >= 1 && d.lastName.size() <= 80
+        && d.birthDate is string && d.birthDate.size() >= 8 && d.birthDate.size() <= 12
+        && d.gender in ['F', 'M', 'Autre']
+        && d.phone is string && d.phone.size() >= 6 && d.phone.size() <= 30
+        && isValidOptionalString(d, 'email', 180)
+        && isValidOptionalString(d, 'nirMasked', 32)
+        && isValidOptionalString(d, 'nirLast4', 8)
+        && isValidOptionalString(d, 'mutuelle', 100)
+        && d.bloodType in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Inconnu']
+        && (!('allergies' in d) || isValidBoundedStringArray(d.allergies, 20))
+        && isValidOptionalString(d, 'medicalHistory', 2000)
+        && isValidOptionalString(d, 'currentTreatments', 1500)
+        && isValidOptionalNumber(d, 'weightKg', 0, 400)
+        && isValidOptionalNumber(d, 'heightCm', 0, 260)
+        && isValidOptionalString(d, 'bloodPressure', 20)
+        && isValidOptionalNumber(d, 'heartRate', 0, 260)
+        && d.consentDmp is bool
+        && d.consentSms is bool
+        && d.consentPush is bool
+        && d.consentTeleconsult is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidDmpEntry(d) {
+      return d.keys().hasAll(['ownerId', 'patientId', 'category', 'title', 'practitionerName', 'dateLabel', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'patientId', 'category', 'title', 'practitionerName', 'dateLabel', 'subjective', 'objective', 'assessment', 'plan', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.patientId)
+        && d.category in ['consultation', 'bilan', 'vaccination', 'courrier', 'teleconsultation']
+        && d.title is string && d.title.size() >= 2 && d.title.size() <= 160
+        && d.practitionerName is string && d.practitionerName.size() >= 2 && d.practitionerName.size() <= 120
+        && d.dateLabel is string && d.dateLabel.size() >= 4 && d.dateLabel.size() <= 20
+        && isValidOptionalString(d, 'subjective', 2000)
+        && isValidOptionalString(d, 'objective', 2000)
+        && isValidOptionalString(d, 'assessment', 1500)
+        && isValidOptionalString(d, 'plan', 2000)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(d) {
+      return d.keys().hasAll(['ownerId', 'patientId', 'patientName', 'practitionerId', 'practitionerName', 'date', 'startTime', 'durationMinutes', 'reason', 'mode', 'status', 'reminderSms', 'reminderPush', 'mobileBooked', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'patientId', 'patientName', 'practitionerId', 'practitionerName', 'date', 'startTime', 'durationMinutes', 'reason', 'mode', 'status', 'reminderSms', 'reminderPush', 'mobileBooked', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.patientId)
+        && d.patientName is string && d.patientName.size() >= 2 && d.patientName.size() <= 160
+        && isValidId(d.practitionerId)
+        && d.practitionerName is string && d.practitionerName.size() >= 2 && d.practitionerName.size() <= 120
+        && d.date is string && d.date.size() >= 8 && d.date.size() <= 12
+        && d.startTime is string && d.startTime.size() >= 4 && d.startTime.size() <= 8
+        && d.durationMinutes is number && d.durationMinutes >= 5 && d.durationMinutes <= 240
+        && d.reason is string && d.reason.size() >= 2 && d.reason.size() <= 200
+        && d.mode in ['presentiel', 'teleconsultation']
+        && d.status in ['planifie', 'confirme', 'en_attente', 'termine', 'annule']
+        && d.reminderSms is bool
+        && d.reminderPush is bool
+        && d.mobileBooked is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidPrescription(d) {
+      return d.keys().hasAll(['ownerId', 'patientId', 'patientName', 'practitionerName', 'rpps', 'dateLabel', 'prescriptionNumber', 'medications', 'allergyChecked', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'patientId', 'patientName', 'practitionerName', 'rpps', 'dateLabel', 'prescriptionNumber', 'medications', 'instructions', 'allergyChecked', 'allergyAlertNote', 'signatureData', 'verificationHash', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.patientId)
+        && d.patientName is string && d.patientName.size() >= 2 && d.patientName.size() <= 160
+        && d.practitionerName is string && d.practitionerName.size() >= 2 && d.practitionerName.size() <= 120
+        && d.rpps is string && d.rpps.size() >= 6 && d.rpps.size() <= 20
+        && d.dateLabel is string && d.dateLabel.size() >= 4 && d.dateLabel.size() <= 20
+        && d.prescriptionNumber is string && d.prescriptionNumber.size() >= 4 && d.prescriptionNumber.size() <= 40
+        && d.medications is list && d.medications.size() >= 1 && d.medications.size() <= 15
+        && d.medications[0] is map
+        && isValidOptionalString(d, 'instructions', 1500)
+        && d.allergyChecked is bool
+        && isValidOptionalString(d, 'allergyAlertNote', 400)
+        && isValidOptionalString(d, 'signatureData', 80000)
+        && isValidOptionalString(d, 'verificationHash', 128)
+        && d.status in ['brouillon', 'signee', 'delivree']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(d) {
+      return d.keys().hasAll(['ownerId', 'invoiceNumber', 'patientId', 'patientName', 'practitionerName', 'dateLabel', 'actCode', 'actLabel', 'amountTotal', 'amoPart', 'amcPart', 'tiersPayant', 'paymentMethod', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'invoiceNumber', 'patientId', 'patientName', 'practitionerName', 'appointmentId', 'dateLabel', 'actCode', 'actLabel', 'amountTotal', 'amoPart', 'amcPart', 'tiersPayant', 'paymentMethod', 'status', 'signatureData', 'signatureHash', 'signedAtLabel', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && d.invoiceNumber is string && d.invoiceNumber.size() >= 4 && d.invoiceNumber.size() <= 40
+        && isValidId(d.patientId)
+        && d.patientName is string && d.patientName.size() >= 2 && d.patientName.size() <= 160
+        && d.practitionerName is string && d.practitionerName.size() >= 2 && d.practitionerName.size() <= 120
+        && isValidOptionalString(d, 'appointmentId', 128)
+        && d.dateLabel is string && d.dateLabel.size() >= 4 && d.dateLabel.size() <= 20
+        && d.actCode is string && d.actCode.size() >= 1 && d.actCode.size() <= 20
+        && d.actLabel is string && d.actLabel.size() >= 2 && d.actLabel.size() <= 160
+        && d.amountTotal is number && d.amountTotal >= 0 && d.amountTotal <= 100000
+        && d.amoPart is number && d.amoPart >= 0 && d.amoPart <= 100000
+        && d.amcPart is number && d.amcPart >= 0 && d.amcPart <= 100000
+        && d.tiersPayant is bool
+        && d.paymentMethod in ['Carte Chifa / CIB', 'Edahabia / BaridiMob', 'Espèces', 'Chèque', 'Virement CCP', 'Carte Vitale / CB', 'Virement', 'Tiers payant']
+        && d.status in ['brouillon', 'emise', 'signee_payee', 'en_retard']
+        && isValidOptionalString(d, 'signatureData', 80000)
+        && isValidOptionalString(d, 'signatureHash', 128)
+        && isValidOptionalString(d, 'signedAtLabel', 40)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidReminder(d) {
+      return d.keys().hasAll(['ownerId', 'patientId', 'patientName', 'channel', 'scheduleOffset', 'recipientMasked', 'message', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['ownerId', 'patientId', 'patientName', 'appointmentId', 'channel', 'scheduleOffset', 'recipientMasked', 'message', 'status', 'sentAtLabel', 'createdAt', 'updatedAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.patientId)
+        && d.patientName is string && d.patientName.size() >= 2 && d.patientName.size() <= 160
+        && isValidOptionalString(d, 'appointmentId', 128)
+        && d.channel in ['sms', 'push']
+        && d.scheduleOffset in ['J-2', 'J-1', 'H-2', 'Immediat']
+        && d.recipientMasked is string && d.recipientMasked.size() >= 3 && d.recipientMasked.size() <= 60
+        && d.message is string && d.message.size() >= 5 && d.message.size() <= 600
+        && d.status in ['planifie', 'envoye_simule', 'lu', 'echoue']
+        && isValidOptionalString(d, 'sentAtLabel', 40)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTeleconsultMessage(d) {
+      return d.keys().hasAll(['ownerId', 'appointmentId', 'senderRole', 'senderName', 'text', 'timestampLabel', 'createdAt'])
+        && d.keys().hasOnly(['ownerId', 'appointmentId', 'senderRole', 'senderName', 'text', 'timestampLabel', 'createdAt'])
+        && isValidId(d.ownerId)
+        && isValidId(d.appointmentId)
+        && d.senderRole in ['practitioner', 'patient']
+        && d.senderName is string && d.senderName.size() >= 1 && d.senderName.size() <= 120
+        && d.text is string && d.text.size() >= 1 && d.text.size() <= 1000
+        && d.timestampLabel is string && d.timestampLabel.size() >= 4 && d.timestampLabel.size() <= 20
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(d) {
+      return d.keys().hasAll(['ownerId', 'actorName', 'action', 'resourceType', 'resourceId', 'resourceLabel', 'timestampLabel', 'createdAt'])
+        && d.keys().hasOnly(['ownerId', 'actorName', 'action', 'resourceType', 'resourceId', 'resourceLabel', 'details', 'timestampLabel', 'createdAt'])
+        && isValidId(d.ownerId)
+        && d.actorName is string && d.actorName.size() >= 1 && d.actorName.size() <= 120
+        && d.action in ['consultation_dmp', 'creation_patient', 'modification_patient', 'export_dmp', 'consultation_nir', 'emission_ordonnance', 'signature_facture', 'creation_rdv', 'envoi_rappel', 'session_teleconsult', 'activation_licence', 'tentative_copie_bloquee']
+        && d.resourceType is string && d.resourceType.size() >= 2 && d.resourceType.size() <= 60
+        && d.resourceId is string && d.resourceId.size() >= 1 && d.resourceId.size() <= 128
+        && d.resourceLabel is string && d.resourceLabel.size() >= 1 && d.resourceLabel.size() <= 180
+        && isValidOptionalString(d, 'details', 400)
+        && d.timestampLabel is string && d.timestampLabel.size() >= 4 && d.timestampLabel.size() <= 40
+        && d.createdAt is timestamp;
+    }
+
+    function isValidLicenseKey(key) {
+      return key is string && key.matches('^CMDZ-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+    }
+
+    function isValidCabinetLicense(d) {
+      return d.keys().hasAll(['licenseKey', 'ownerId', 'clinicName', 'wilaya', 'maxSeats', 'status', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['licenseKey', 'ownerId', 'clinicName', 'wilaya', 'maxSeats', 'status', 'boundOwnerId', 'boundEmail', 'boundDeviceHash', 'deviceLabel', 'cnomNumber', 'activatedAtLabel', 'issuedByEmail', 'notes', 'activationCount', 'createdAt', 'updatedAt'])
+        && isValidLicenseKey(d.licenseKey)
+        && isValidId(d.ownerId)
+        && d.clinicName is string && d.clinicName.size() >= 2 && d.clinicName.size() <= 160
+        && d.wilaya is string && d.wilaya.size() >= 2 && d.wilaya.size() <= 80
+        && d.maxSeats == 1
+        && d.status in ['disponible', 'active', 'revoquee']
+        && isValidOptionalString(d, 'boundOwnerId', 128)
+        && isValidOptionalString(d, 'boundEmail', 180)
+        && isValidOptionalString(d, 'boundDeviceHash', 128)
+        && isValidOptionalString(d, 'deviceLabel', 120)
+        && isValidOptionalString(d, 'cnomNumber', 32)
+        && isValidOptionalString(d, 'activatedAtLabel', 40)
+        && isValidOptionalString(d, 'issuedByEmail', 180)
+        && isValidOptionalString(d, 'notes', 400)
+        && isValidOptionalNumber(d, 'activationCount', 0, 1000)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // ─── /users/{userId} ───
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && userId == request.auth.uid
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'practitioner' || isAdmin());
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUserProfile(incoming())
+        && (userId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'clinicName', 'rpps', 'email', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // ─── /practitioners/{practitionerId} ───
+    match /practitioners/{practitionerId} {
+      allow get: if isValidId(practitionerId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(practitionerId)
+        && isVerifiedUser()
+        && isValidPractitioner(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(practitionerId)
+        && isVerifiedUser()
+        && isValidPractitioner(incoming())
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specialty', 'rpps', 'room', 'avatarUrl', 'color', 'updatedAt']);
+      allow delete: if isValidId(practitionerId) && isVerifiedUser() && (isOwner(existing()) || isAdmin());
+    }
+
+    // ─── /patients/{patientId} ───
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(patientId)
+        && isVerifiedUser()
+        && isValidPatient(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(patientId)
+        && isVerifiedUser()
+        && isValidPatient(incoming())
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'firstName', 'lastName', 'birthDate', 'gender', 'phone', 'email', 'mutuelle',
+            'bloodType', 'allergies', 'medicalHistory', 'currentTreatments',
+            'weightKg', 'heightCm', 'bloodPressure', 'heartRate',
+            'consentDmp', 'consentSms', 'consentPush', 'consentTeleconsult', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(patientId) && isVerifiedUser() && (isOwner(existing()) || isAdmin());
+
+      // Master-Gated subcollection: DMP clinical entries
+      match /dmpEntries/{entryId} {
+        allow get: if isValidId(patientId) && isValidId(entryId) && (
+          isAdmin() || (
+            isOwner(existing())
+            && ownsPatient(patientId)
+          )
+        );
+        allow list: if isSignedIn() && (
+          isAdmin() || (
+            resource.data.ownerId == request.auth.uid
+            && ownsPatient(patientId)
+          )
+        );
+        allow create: if isValidId(patientId) && isValidId(entryId)
+          && isVerifiedUser()
+          && isValidDmpEntry(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().patientId == patientId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsPatient(patientId);
+        allow update: if isValidId(patientId) && isValidId(entryId)
+          && isVerifiedUser()
+          && isValidDmpEntry(incoming())
+          && (isOwner(existing()) || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'practitionerName', 'dateLabel', 'subjective', 'objective', 'assessment', 'plan', 'updatedAt']);
+        allow delete: if isValidId(patientId) && isValidId(entryId) && isVerifiedUser() && (isOwner(existing()) || isAdmin());
+      }
+    }
+
+    // ─── /appointments/{appointmentId} ───
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(appointmentId)
+        && isVerifiedUser()
+        && isValidAppointment(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsPatient(incoming().patientId);
+      allow update: if isValidId(appointmentId)
+        && isVerifiedUser()
+        && isValidAppointment(incoming())
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'startTime', 'durationMinutes', 'reason', 'mode', 'status', 'reminderSms', 'reminderPush', 'practitionerId', 'practitionerName', 'updatedAt'])
+        );
+      allow delete: if isValidId(appointmentId) && isVerifiedUser() && (isOwner(existing()) || isAdmin());
+    }
+
+    // ─── /prescriptions/{prescriptionId} ───
+    match /prescriptions/{prescriptionId} {
+      allow get: if isValidId(prescriptionId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(prescriptionId)
+        && isVerifiedUser()
+        && isValidPrescription(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsPatient(incoming().patientId);
+      allow update: if isValidId(prescriptionId)
+        && isVerifiedUser()
+        && isValidPrescription(incoming())
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().patientId == existing().patientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status == 'brouillon' && incoming().diff(existing()).affectedKeys().hasOnly(['medications', 'instructions', 'allergyChecked', 'allergyAlertNote', 'signatureData', 'verificationHash', 'status', 'updatedAt'])) ||
+          (existing().status == 'signee' && incoming().status == 'delivree' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(prescriptionId) && isVerifiedUser() && (isAdmin() || (isOwner(existing()) && existing().status == 'brouillon'));
+    }
+
+    // ─── /invoices/{invoiceId} ───
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(invoiceId)
+        && isVerifiedUser()
+        && isValidInvoice(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsPatient(incoming().patientId);
+      allow update: if isValidId(invoiceId)
+        && isVerifiedUser()
+        && isValidInvoice(incoming())
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().patientId == existing().patientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status != 'signee_payee'
+            && (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'signatureData', 'signatureHash', 'signedAtLabel', 'updatedAt'])) ||
+              (incoming().diff(existing()).affectedKeys().hasOnly(['actCode', 'actLabel', 'amountTotal', 'amoPart', 'amcPart', 'tiersPayant', 'status', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(invoiceId) && isVerifiedUser() && (isAdmin() || (isOwner(existing()) && existing().status == 'brouillon'));
+    }
+
+    // ─── /reminders/{reminderId} ───
+    match /reminders/{reminderId} {
+      allow get: if isValidId(reminderId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(reminderId)
+        && isVerifiedUser()
+        && isValidReminder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsPatient(incoming().patientId);
+      allow update: if isValidId(reminderId)
+        && isVerifiedUser()
+        && isValidReminder(incoming())
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sentAtLabel', 'message', 'channel', 'scheduleOffset', 'updatedAt']);
+      allow delete: if isValidId(reminderId) && isVerifiedUser() && (isOwner(existing()) || isAdmin());
+    }
+
+    // ─── /teleconsultMessages/{messageId} ───
+    match /teleconsultMessages/{messageId} {
+      allow get: if isValidId(messageId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(messageId)
+        && isVerifiedUser()
+        && isValidTeleconsultMessage(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && ownsAppointment(incoming().appointmentId);
+      allow update: if false;
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // ─── /auditLogs/{logId} (Immutable Loi 18-07 / RGPD Journal) ───
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidAuditLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // ─── /cabinetLicenses/{licenseKey} (Mono-Cabinet / Mono-PC Anti-Copy Lock) ───
+    match /cabinetLicenses/{licenseKey} {
+      allow get: if isValidLicenseKey(licenseKey) && isVerifiedUser() && (
+        isAdmin() ||
+        (resource != null && (
+          existing().status == 'disponible' ||
+          existing().boundOwnerId == request.auth.uid
+        ))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.boundOwnerId == request.auth.uid
+      );
+      allow create: if isValidLicenseKey(licenseKey)
+        && isAdmin()
+        && isValidCabinetLicense(incoming())
+        && incoming().licenseKey == licenseKey
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'disponible'
+        && incoming().maxSeats == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidLicenseKey(licenseKey)
+        && isVerifiedUser()
+        && isValidCabinetLicense(incoming())
+        && incoming().licenseKey == existing().licenseKey
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().maxSeats == 1
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'disponible'
+            && incoming().status == 'active'
+            && incoming().boundOwnerId == request.auth.uid
+            && incoming().boundDeviceHash is string
+            && incoming().boundDeviceHash.size() >= 16
+            && incoming().boundDeviceHash.size() <= 128
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'boundOwnerId', 'boundEmail', 'boundDeviceHash',
+              'deviceLabel', 'clinicName', 'wilaya', 'cnomNumber',
+              'activatedAtLabel', 'activationCount', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidLicenseKey(licenseKey) && isAdmin();
+    }
+  }
+}

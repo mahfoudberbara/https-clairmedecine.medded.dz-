@@ -1,0 +1,79 @@
+import React, { useState } from 'react';
+import { Download, Share, X } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
+
+interface PWAInstallButtonProps {
+  compact?: boolean;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [showIOSGuide, setShowIOSGuide] = useState(false);
+
+  if (isInstalled) {
+    return null;
+  }
+
+  if (isInstallable) {
+    return (
+      <button
+        type="button"
+        onClick={install}
+        className={`btn-cobalt inline-flex items-center gap-1.5 font-semibold text-white rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+          compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm'
+        }`}
+      >
+        <Download className="w-3.5 h-3.5" />
+        {compact ? 'Installer' : 'Installer sur cet ordinateur'}
+      </button>
+    );
+  }
+
+  if (isIOS) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setShowIOSGuide(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Share className="w-3.5 h-3.5" />
+          Installer iOS
+        </button>
+
+        {showIOSGuide && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+            <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Installer sur iPhone / iPad
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                1. Touchez le bouton <strong>Partager</strong> dans la barre de Safari.<br />
+                2. Faites défiler et choisissez <strong>Sur l’écran d’accueil</strong>.<br />
+                3. Confirmez pour lancer ClairMedecine.Medded.dz en mode application.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowIOSGuide(false)}
+                className="btn-vivid w-full py-2.5 text-xs font-semibold text-white rounded-xl cursor-pointer"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return null;
+};
