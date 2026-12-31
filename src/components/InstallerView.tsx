@@ -92,6 +92,7 @@ export function InstallerView({
   const [newWilaya, setNewWilaya] = useState('16 - Alger');
   const [newNotes, setNewNotes] = useState('');
   const [selectedForKit, setSelectedForKit] = useState<CabinetLicense | null>(activeLicense);
+  const [kitFeedback, setKitFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     const q = isAdmin
@@ -211,8 +212,10 @@ export function InstallerView({
     const licKey = targetLicense?.licenseKey || 'CMDZ-DEMO-2026-0001';
     const clinic = targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz';
     const content = buildWindowsInstallerBat({ appUrl, licenseKey: licKey, clinicName: clinic });
-    downloadTextFile('Installer_ClairMedecine_Medded.bat', content, 'application/x-bat;charset=utf-8');
-    onNotify('Installateur Windows téléchargé (Installer_ClairMedecine_Medded.bat).');
+    downloadTextFile('Installer_ClairMedecine_Medded.bat', content, 'text/plain;charset=utf-8');
+    const msg = 'Installateur tout-en-un téléchargé (Installer_ClairMedecine_Medded.bat). Double-cliquez dessus sur Windows.';
+    setKitFeedback(msg);
+    onNotify(msg);
   };
 
   const handleDownloadPs1 = () => {
@@ -220,7 +223,23 @@ export function InstallerView({
     const clinic = targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz';
     const content = buildWindowsLauncherPs1({ appUrl, licenseKey: licKey, clinicName: clinic });
     downloadTextFile('Lancer_ClairMedecine_Medded.ps1', content, 'text/plain;charset=utf-8');
-    onNotify('Lanceur protégé téléchargé (Lancer_ClairMedecine_Medded.ps1).');
+    const msg = 'Lanceur protégé téléchargé (Lancer_ClairMedecine_Medded.ps1).';
+    setKitFeedback(msg);
+    onNotify(msg);
+  };
+
+  const handleCopyBatScript = async () => {
+    const licKey = targetLicense?.licenseKey || 'CMDZ-DEMO-2026-0001';
+    const clinic = targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz';
+    const content = buildWindowsInstallerBat({ appUrl, licenseKey: licKey, clinicName: clinic });
+    try {
+      await navigator.clipboard.writeText(content);
+      const msg = 'Script .bat copié : collez-le dans Bloc-notes et enregistrez sous Installer_ClairMedecine_Medded.bat.';
+      setKitFeedback(msg);
+      onNotify(msg);
+    } catch {
+      onNotify('Copie bloquée par le navigateur : utilisez le bouton Télécharger Installer.bat.');
+    }
   };
 
   return (
@@ -269,7 +288,20 @@ export function InstallerView({
               <Download className="w-4 h-4" />
               Télécharger Lanceur.ps1
             </button>
+            <button
+              type="button"
+              onClick={handleCopyBatScript}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-semibold cursor-pointer transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              Copier le script
+            </button>
           </div>
+          {kitFeedback && (
+            <p className="text-[11px] bg-white/15 border border-white/25 rounded-xl px-3.5 py-2 text-white font-medium">
+              {kitFeedback}
+            </p>
+          )}
         </motion.div>
 
         <motion.div
@@ -452,10 +484,10 @@ export function InstallerView({
               <strong className="text-slate-900">Émettre la clé unique</strong> : générez une licence <span className="font-mono text-emerald-700">CMDZ-XXXX-XXXX-XXXX</span> réservée au cabinet (1 poste max).
             </li>
             <li>
-              <strong className="text-slate-900">Télécharger le kit Windows</strong> : cliquez sur <em>Installer.bat</em> et <em>Lanceur.ps1</em>, puis placez les deux fichiers dans le même dossier sur une clé USB d’installation.
+              <strong className="text-slate-900">Télécharger l’installateur tout-en-un</strong> : cliquez sur <em>Télécharger Installer.bat</em> (il contient déjà le lanceur protégé intégré — un seul fichier suffit).
             </li>
             <li>
-              <strong className="text-slate-900">Exécuter sur le PC du cabinet</strong> : lancez <span className="font-mono">Installer_ClairMedecine_Medded.bat</span>. Il calcule et verrouille l’empreinte matérielle unique du PC (<span className="font-mono">Win32_ComputerSystemProduct.UUID</span> + <span className="font-mono">MachineGuid</span>) et crée l’icône Bureau.
+              <strong className="text-slate-900">Exécuter sur le PC du cabinet</strong> : double-cliquez sur <span className="font-mono">Installer_ClairMedecine_Medded.bat</span>. Il verrouille l’empreinte matérielle unique du PC, crée l’icône Bureau et lance l’application automatiquement.
             </li>
             <li>
               <strong className="text-slate-900">Activer la clé en ligne</strong> : connectez le médecin avec son compte Google, saisissez la clé — elle devient définitivement liée à ce cabinet et à ce PC.

@@ -138,67 +138,69 @@ export function buildWindowsLauncherPs1(params: {
   licenseKey: string;
   clinicName: string;
 }): string {
-  const safeUrl = params.appUrl.replace(/'/g, '');
-  const safeKey = params.licenseKey.replace(/'/g, '');
-  const safeClinic = params.clinicName.replace(/'/g, '');
-  return `# Lanceur securise ClairMedecine.Medded.dz - Protection materielle mono-poste
-# Genere pour : ${safeClinic} | Licence : ${safeKey}
-Add-Type -AssemblyName System.Windows.Forms
-$ErrorActionPreference = 'Stop'
-
-$InstallDir = Join-Path $env:LOCALAPPDATA 'ClairMedecineMeddedDz'
-$LockFile = Join-Path $InstallDir 'device_lock.sha256'
-$AppUrl = '${safeUrl}'
-$LicenseKey = '${safeKey}'
-
-function Get-MachineFingerprint {
-  $uuid = (Get-CimInstance -ClassName Win32_ComputerSystemProduct).UUID
-  $guid = (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography' -Name MachineGuid).MachineGuid
-  $raw = "$uuid|$guid|$LicenseKey"
-  $sha = [System.Security.Cryptography.SHA256]::Create()
-  $bytes = [System.Text.Encoding]::UTF8.GetBytes($raw)
-  $hashBytes = $sha.ComputeHash($bytes)
-  return ([System.BitConverter]::ToString($hashBytes)).Replace('-', '').ToUpper()
-}
-
-if (-not (Test-Path $LockFile)) {
-  $msg = "Installation non validee sur cet ordinateur." + [Environment]::NewLine + "Veuillez executer Installer_ClairMedecine_Medded.bat sur le PC autorise du cabinet."
-  [System.Windows.Forms.MessageBox]::Show(
-    $msg,
-    "ClairMedecine.Medded.dz - Acces refuse",
-    [System.Windows.Forms.MessageBoxButtons]::OK,
-    [System.Windows.Forms.MessageBoxIcon]::Error
-  ) | Out-Null
-  exit 1
-}
-
-$ExpectedHash = (Get-Content $LockFile -Raw).Trim().ToUpper()
-$CurrentHash = Get-MachineFingerprint
-
-if ($CurrentHash -ne $ExpectedHash) {
-  $msg = "COPIE NON AUTORISEE DETECTEE !" + [Environment]::NewLine + "Cette installation ClairMedecine.Medded.dz (licence $LicenseKey) est verrouillee exclusivement sur le poste d'origine du cabinet ${safeClinic}." + [Environment]::NewLine + "Execution bloquee."
-  [System.Windows.Forms.MessageBox]::Show(
-    $msg,
-    "ClairMedecine.Medded.dz - Verrouillage anti-copie",
-    [System.Windows.Forms.MessageBoxButtons]::OK,
-    [System.Windows.Forms.MessageBoxIcon]::Stop
-  ) | Out-Null
-  exit 2
-}
-
-$EdgePath = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
-$EdgePath64 = "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"
-$ChromePath = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
-$ChromePath86 = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"
-
-$Browser = @($EdgePath, $EdgePath64, $ChromePath, $ChromePath86) | Where-Object { Test-Path $_ } | Select-Object -First 1
-
-if ($Browser) {
-  Start-Process -FilePath $Browser -ArgumentList "--app=$AppUrl"
-} else {
-  Start-Process $AppUrl
-}
-`;
+  const safeUrl = params.appUrl.replace(/['"`]/g, '').trim();
+  const safeKey = params.licenseKey.replace(/[^a-zA-Z0-9-]/g, '').trim() || 'CMDZ-DEMO-2026-0001';
+  const safeClinic = params.clinicName.replace(/['"`\r\n]/g, ' ').trim() || 'Cabinet ClairMedecine.Medded.dz';
+  const lines = [
+    '# Lanceur securise ClairMedecine.Medded.dz - Protection materielle mono-poste',
+    '# Genere pour : ' + safeClinic + ' | Licence : ' + safeKey,
+    'Add-Type -AssemblyName System.Windows.Forms',
+    "$ErrorActionPreference = 'Stop'",
+    '',
+    "$InstallDir = Join-Path $env:LOCALAPPDATA 'ClairMedecineMeddedDz'",
+    "$LockFile = Join-Path $InstallDir 'device_lock.sha256'",
+    "$AppUrl = '" + safeUrl + "'",
+    "$LicenseKey = '" + safeKey + "'",
+    '',
+    'function Get-MachineFingerprint {',
+    '  $uuid = ""',
+    '  try { $uuid = (Get-CimInstance -ClassName Win32_ComputerSystemProduct).UUID } catch {}',
+    '  if (-not $uuid) { try { $uuid = (Get-WmiObject -Class Win32_ComputerSystemProduct).UUID } catch {} }',
+    '  if (-not $uuid) { $uuid = $env:COMPUTERNAME }',
+    '  $guid = ""',
+    "  try { $guid = (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography' -Name MachineGuid).MachineGuid } catch {}",
+    '  if (-not $guid) { $guid = $env:USERNAME }',
+    '  $raw = "$uuid|$guid|$LicenseKey"',
+    '  $sha = [System.Security.Cryptography.SHA256]::Create()',
+    '  $bytes = [System.Text.Encoding]::UTF8.GetBytes($raw)',
+    '  $hashBytes = $sha.ComputeHash($bytes)',
+    "  return ([System.BitConverter]::ToString($hashBytes)).Replace('-', '').ToUpper()",
+    '}',
+    '',
+    'try {',
+    '  if (-not (Test-Path $LockFile)) {',
+    '    $msg = "Installation non validee sur cet ordinateur." + [Environment]::NewLine + "Veuillez executer Installer_ClairMedecine_Medded.bat sur le PC autorise du cabinet."',
+    '    [System.Windows.Forms.MessageBox]::Show($msg, "ClairMedecine.Medded.dz - Acces refuse", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null',
+    '    exit 1',
+    '  }',
+    '',
+    '  $ExpectedHash = (Get-Content $LockFile -Raw).Trim().ToUpper()',
+    '  $CurrentHash = Get-MachineFingerprint',
+    '',
+    '  if ($CurrentHash -ne $ExpectedHash) {',
+    '    $msg = "COPIE NON AUTORISEE DETECTEE !" + [Environment]::NewLine + "Cette installation (licence $LicenseKey) est verrouillee exclusivement sur le poste d origine du cabinet ' + safeClinic + '." + [Environment]::NewLine + "Execution bloquee."',
+    '    [System.Windows.Forms.MessageBox]::Show($msg, "ClairMedecine.Medded.dz - Verrouillage anti-copie", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Stop) | Out-Null',
+    '    exit 2',
+    '  }',
+    '',
+    '  $EdgePath = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"',
+    '  $EdgePath64 = "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"',
+    '  $ChromePath = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"',
+    '  $ChromePath86 = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe"',
+    '  $Browser = @($EdgePath, $EdgePath64, $ChromePath, $ChromePath86) | Where-Object { Test-Path $_ } | Select-Object -First 1',
+    '',
+    '  if ($Browser) {',
+    '    Start-Process -FilePath $Browser -ArgumentList "--app=$AppUrl"',
+    '  } else {',
+    '    Start-Process $AppUrl',
+    '  }',
+    '} catch {',
+    '  $errMsg = "Impossible de lancer ClairMedecine.Medded.dz : " + [Environment]::NewLine + $_.Exception.Message',
+    '  [System.Windows.Forms.MessageBox]::Show($errMsg, "ClairMedecine.Medded.dz - Erreur", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null',
+    '  exit 3',
+    '}',
+  ];
+  return lines.join('\r\n') + '\r\n';
 }
 
 export function buildWindowsInstallerBat(params: {
@@ -206,59 +208,75 @@ export function buildWindowsInstallerBat(params: {
   licenseKey: string;
   clinicName: string;
 }): string {
-  const safeKey = params.licenseKey.replace(/[^\w-]/g, '');
-  const safeClinic = params.clinicName.replace(/["<>|&^]/g, '');
-  return `@echo off
-chcp 65001 >nul
-title Installateur Officiel ClairMedecine.Medded.dz — Mono-Cabinet
-echo ================================================================
-echo   INSTALLATEUR OFFICIEL CLAIRMED DZ (LICENCE MONO-CABINET)
-echo   Cabinet : ${safeClinic}
-echo   Licence : ${safeKey}
-echo ================================================================
-echo.
+  const safeKey = params.licenseKey.replace(/[^\w-]/g, '').trim() || 'CMDZ-DEMO-2026-0001';
+  const safeClinic = params.clinicName.replace(/["<>|&^\r\n]/g, ' ').trim() || 'Cabinet ClairMedecine.Medded.dz';
+  const ps1Content = buildWindowsLauncherPs1(params);
+  let ps1Base64 = '';
+  try {
+    const bytes = new TextEncoder().encode(ps1Content);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    ps1Base64 = btoa(bin);
+  } catch {
+    ps1Base64 = '';
+  }
 
-set "INSTALL_DIR=%LOCALAPPDATA%\\ClairMedecineMeddedDz"
-if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
-
-if exist "%INSTALL_DIR%\\device_lock.sha256" (
-  echo [INFO] Un verrou materiel existe deja sur ce PC.
-  echo Verification de la signature du poste en cours...
-) else (
-  echo [1/3] Enregistrement de l'empreinte materielle unique de ce PC...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$uuid = (Get-CimInstance -ClassName Win32_ComputerSystemProduct).UUID; ^
-     $guid = (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Cryptography' -Name MachineGuid).MachineGuid; ^
-     $raw = $uuid + '|' + $guid + '|${safeKey}'; ^
-     $sha = [System.Security.Cryptography.SHA256]::Create(); ^
-     $hash = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($raw)))).Replace('-','').ToUpper(); ^
-     Set-Content -Path '%INSTALL_DIR%\\device_lock.sha256' -Value $hash -NoNewline"
-)
-
-echo [2/3] Installation du lanceur protege...
-if exist "%~dp0Lancer_ClairMedecine_Medded.ps1" (
-  copy /Y "%~dp0Lancer_ClairMedecine_Medded.ps1" "%INSTALL_DIR%\\Lancer_ClairMedecine_Medded.ps1" >nul
-) else (
-  echo [ERREUR] Placez Lancer_ClairMedecine_Medded.ps1 dans le meme dossier que ce fichier .bat.
-  pause
-  exit /b 1
-)
-
-echo [3/3] Creation du raccourci Bureau 'ClairMedecine.Medded.dz'...
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$ws = New-Object -ComObject WScript.Shell; ^
-   $sc = $ws.CreateShortcut([Environment]::GetFolderPath('Desktop') + '\\ClairMedecine.Medded.dz.lnk'); ^
-   $sc.TargetPath = 'powershell.exe'; ^
-   $sc.Arguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%INSTALL_DIR%\\Lancer_ClairMedecine_Medded.ps1\"'; ^
-   $sc.WorkingDirectory = '%INSTALL_DIR%'; ^
-   $sc.Description = 'ClairMedecine.Medded.dz - Licence mono-cabinet ${safeKey}'; ^
-   $sc.Save()"
-
-echo.
-echo [SUCCES] ClairMedecine.Medded.dz est installe et verrouille sur CET ordinateur.
-echo Toute copie du raccourci ou du dossier sur un autre PC sera bloquee.
-echo Utilisez maintenant l'icone 'ClairMedecine.Medded.dz' sur le Bureau pour demarrer.
-echo.
-pause
-`;
+  const lines = [
+    '@echo off',
+    'chcp 65001 >nul',
+    'title Installateur Officiel ClairMedecine.Medded.dz - Mono-Cabinet',
+    'color 0A',
+    'echo ================================================================',
+    'echo   INSTALLATEUR OFFICIEL ClairMedecine.Medded.dz (MONO-CABINET)',
+    'echo   Cabinet : ' + safeClinic,
+    'echo   Licence : ' + safeKey,
+    'echo ================================================================',
+    'echo.',
+    '',
+    'set "INSTALL_DIR=%LOCALAPPDATA%\\ClairMedecineMeddedDz"',
+    'if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"',
+    '',
+    'echo [1/4] Enregistrement de l empreinte materielle unique de ce PC...',
+    'if exist "%INSTALL_DIR%\\device_lock.sha256" (',
+    '  echo   [INFO] Verrou materiel deja present sur ce poste.',
+    ') else (',
+    '  powershell -NoProfile -ExecutionPolicy Bypass -Command "$u=\'\'; try{$u=(Get-CimInstance Win32_ComputerSystemProduct).UUID}catch{}; if(-not $u){$u=$env:COMPUTERNAME}; $g=\'\'; try{$g=(Get-ItemProperty \'HKLM:\\SOFTWARE\\Microsoft\\Cryptography\' -Name MachineGuid).MachineGuid}catch{}; if(-not $g){$g=$env:USERNAME}; $s=[System.Security.Cryptography.SHA256]::Create(); $h=([BitConverter]::ToString($s.ComputeHash([Text.Encoding]::UTF8.GetBytes($u+\'|\'+$g+\'|' + safeKey + '\')))).Replace(\'-\',\'\').ToUpper(); Set-Content -Path (Join-Path $env:LOCALAPPDATA \'ClairMedecineMeddedDz\\device_lock.sha256\') -Value $h -NoNewline"',
+    '  if errorlevel 1 (',
+    '    echo   [ERREUR] Impossible de calculer l empreinte materielle.',
+    '    pause',
+    '    exit /b 1',
+    '  )',
+    '  echo   [OK] Empreinte enregistree.',
+    ')',
+    '',
+    'echo [2/4] Installation du lanceur protege...',
+    ps1Base64
+      ? 'powershell -NoProfile -ExecutionPolicy Bypass -Command "$b=\'' + ps1Base64 + '\'; [IO.File]::WriteAllBytes((Join-Path $env:LOCALAPPDATA \'ClairMedecineMeddedDz\\Lancer_ClairMedecine_Medded.ps1\'), [Convert]::FromBase64String($b))"'
+      : 'if exist "%~dp0Lancer_ClairMedecine_Medded.ps1" ( copy /Y "%~dp0Lancer_ClairMedecine_Medded.ps1" "%INSTALL_DIR%\\Lancer_ClairMedecine_Medded.ps1" >nul ) else ( echo [ERREUR] Lanceur manquant. & pause & exit /b 1 )',
+    'if errorlevel 1 (',
+    '  echo   [ERREUR] Impossible d ecrire le lanceur.',
+    '  pause',
+    '  exit /b 1',
+    ')',
+    'echo   [OK] Lanceur installe dans %INSTALL_DIR%.',
+    '',
+    'echo [3/4] Creation du raccourci Bureau ClairMedecine.Medded.dz...',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws=New-Object -ComObject WScript.Shell; $sc=$ws.CreateShortcut([Environment]::GetFolderPath(\'Desktop\')+\'\\ClairMedecine.Medded.dz.lnk\'); $sc.TargetPath=\'powershell.exe\'; $sc.Arguments=\'-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File \"\'+(Join-Path $env:LOCALAPPDATA \'ClairMedecineMeddedDz\\Lancer_ClairMedecine_Medded.ps1\')+\'\"\'; $sc.WorkingDirectory=Join-Path $env:LOCALAPPDATA \'ClairMedecineMeddedDz\'; $sc.Description=\'ClairMedecine.Medded.dz - Licence ' + safeKey + '\'; $sc.Save()"',
+    'if errorlevel 1 (',
+    '  echo   [ATTENTION] Raccourci Bureau non cree, mais le lanceur est pret.',
+    ') else (',
+    '  echo   [OK] Raccourci cree sur le Bureau.',
+    ')',
+    '',
+    'echo [4/4] Demarrage de ClairMedecine.Medded.dz...',
+    'start "" powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%INSTALL_DIR%\\Lancer_ClairMedecine_Medded.ps1"',
+    'echo.',
+    'echo [SUCCES] Installation terminee et verrouillee sur CET ordinateur.',
+    'echo Utilisez l icone ClairMedecine.Medded.dz sur le Bureau pour relancer.',
+    'echo.',
+    'pause',
+  ];
+  return lines.join('\r\n') + '\r\n';
 }
