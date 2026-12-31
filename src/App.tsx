@@ -29,6 +29,7 @@ import {
   ArrowLeft,
   CreditCard,
 } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
@@ -1086,6 +1087,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ClinicApp />
+      <Analytics />
     </ErrorBoundary>
   );
 }
