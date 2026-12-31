@@ -17,6 +17,8 @@ import {
   Eye,
   ShieldAlert,
   UserCheck,
+  X,
+  Link2,
 } from 'lucide-react';
 import {
   collection,
@@ -93,6 +95,7 @@ export function InstallerView({
   const [newNotes, setNewNotes] = useState('');
   const [selectedForKit, setSelectedForKit] = useState<CabinetLicense | null>(activeLicense);
   const [kitFeedback, setKitFeedback] = useState<string | null>(null);
+  const [showScriptModal, setShowScriptModal] = useState(false);
 
   useEffect(() => {
     const q = isAdmin
@@ -209,11 +212,13 @@ export function InstallerView({
   };
 
   const handleDownloadBat = () => {
-    const licKey = targetLicense?.licenseKey || 'CMDZ-DEMO-2026-0001';
-    const clinic = targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz';
-    const content = buildWindowsInstallerBat({ appUrl, licenseKey: licKey, clinicName: clinic });
-    downloadTextFile('Installer_ClairMedecine_Medded.bat', content, 'text/plain;charset=utf-8');
-    const msg = 'Installateur tout-en-un téléchargé (Installer_ClairMedecine_Medded.bat). Double-cliquez dessus sur Windows.';
+    const msg = 'Téléchargement lancé (Installer_ClairMedecine_Medded.bat). Double-cliquez dessus sur Windows — ou utilisez « Raccourci Bureau (.url) » / « Voir / Copier le script ».';
+    setKitFeedback(msg);
+    onNotify(msg);
+  };
+
+  const handleDownloadUrlShortcut = () => {
+    const msg = 'Téléchargement lancé (ClairMedecine.Medded.dz.url). Placez-le sur votre Bureau Windows.';
     setKitFeedback(msg);
     onNotify(msg);
   };
@@ -228,17 +233,24 @@ export function InstallerView({
     onNotify(msg);
   };
 
+  const currentBatScript = buildWindowsInstallerBat({
+    appUrl,
+    licenseKey: targetLicense?.licenseKey || 'CMDZ-DEMO-2026-0001',
+    clinicName: targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz',
+  });
+
+  const serverBatUrl = `/api/installer/windows.bat?key=${encodeURIComponent(
+    targetLicense?.licenseKey || 'CMDZ-DEMO-2026-0001'
+  )}&clinic=${encodeURIComponent(targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz')}`;
+
   const handleCopyBatScript = async () => {
-    const licKey = targetLicense?.licenseKey || 'CMDZ-DEMO-2026-0001';
-    const clinic = targetLicense?.clinicName || 'Cabinet ClairMedecine.Medded.dz';
-    const content = buildWindowsInstallerBat({ appUrl, licenseKey: licKey, clinicName: clinic });
     try {
-      await navigator.clipboard.writeText(content);
-      const msg = 'Script .bat copié : collez-le dans Bloc-notes et enregistrez sous Installer_ClairMedecine_Medded.bat.';
+      await navigator.clipboard.writeText(currentBatScript);
+      const msg = 'Script copié ! Ouvrez Bloc-notes → Coller → Enregistrer sous « Installer.bat » (Type : Tous les fichiers) → double-cliquez.';
       setKitFeedback(msg);
       onNotify(msg);
     } catch {
-      onNotify('Copie bloquée par le navigateur : utilisez le bouton Télécharger Installer.bat.');
+      setShowScriptModal(true);
     }
   };
 
@@ -272,29 +284,31 @@ export function InstallerView({
             ) : (
               <PWAInstallButton />
             )}
-            <button
-              type="button"
+            <a
+              href={serverBatUrl}
+              download="Installer_ClairMedecine_Medded.bat"
               onClick={handleDownloadBat}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 text-xs font-semibold cursor-pointer transition-colors"
             >
               <FileCode2 className="w-4 h-4" />
               Télécharger Installer.bat
-            </button>
-            <button
-              type="button"
-              onClick={handleDownloadPs1}
+            </a>
+            <a
+              href="/api/installer/shortcut.url"
+              download="ClairMedecine.Medded.dz.url"
+              onClick={handleDownloadUrlShortcut}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-semibold cursor-pointer transition-colors"
             >
-              <Download className="w-4 h-4" />
-              Télécharger Lanceur.ps1
-            </button>
+              <Link2 className="w-4 h-4" />
+              Raccourci Bureau (.url)
+            </a>
             <button
               type="button"
-              onClick={handleCopyBatScript}
+              onClick={() => setShowScriptModal(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-semibold cursor-pointer transition-colors"
             >
               <Copy className="w-3.5 h-3.5" />
-              Copier le script
+              Voir / Copier le script
             </button>
           </div>
           {kitFeedback && (
@@ -727,6 +741,61 @@ export function InstallerView({
       )}
 
       <WipeDatabaseCard ownerId={uid} isAdmin={isAdmin} onNotify={onNotify} />
+
+      {showScriptModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Script Windows (Installer_ClairMedecine_Medded.bat)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Collez ce contenu dans Bloc-notes et enregistrez-le sous <strong>Installer.bat</strong> (Type : Tous les fichiers).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowScriptModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-auto flex-1 bg-slate-950">
+              <pre className="text-[11px] font-mono text-emerald-300 whitespace-pre leading-relaxed">
+                {currentBatScript}
+              </pre>
+            </div>
+            <div className="px-6 py-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleDownloadPs1}
+                className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                Télécharger aussi Lanceur.ps1
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyBatScript}
+                  className="btn-cobalt inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copier tout le script
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowScriptModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Fermer
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -396,6 +396,96 @@ async function startServer() {
     }
   });
 
+  // Direct server-side downloads (work even when sandboxed iframes or Firefox restrict Blob downloads)
+  app.get('/api/installer/shortcut.url', (req: Request, res: Response) => {
+    const appUrl = resolveAppOrigin(req).replace(/[\r\n]/g, '');
+    const content = ['[InternetShortcut]', `URL=${appUrl}`, 'IconIndex=0', ''].join('\r\n');
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'attachment; filename="ClairMedecine.Medded.dz.url"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(Buffer.from(content, 'utf8'));
+  });
+
+  app.get('/api/installer/windows.bat', (req: Request, res: Response) => {
+    const appUrl = resolveAppOrigin(req).replace(/[^a-zA-Z0-9:/._?=&%-]/g, '');
+    const rawKey = typeof req.query.key === 'string' ? req.query.key : 'CMDZ-DEMO-2026-0001';
+    const safeKey = rawKey.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 32) || 'CMDZ-DEMO-2026-0001';
+    const rawClinic = typeof req.query.clinic === 'string' ? req.query.clinic : 'Cabinet ClairMedecine.Medded.dz';
+    const safeClinic = rawClinic.replace(/[^a-zA-Z0-9 .,'_-]/g, ' ').trim().slice(0, 80) || 'Cabinet ClairMedecine.Medded.dz';
+
+    const lines = [
+      '@echo off',
+      'title Installateur ClairMedecine.Medded.dz - Mono-Cabinet',
+      'color 0A',
+      'cls',
+      'echo ================================================================',
+      'echo   INSTALLATEUR OFFICIEL ClairMedecine.Medded.dz',
+      'echo   Cabinet : ' + safeClinic,
+      'echo   Licence : ' + safeKey,
+      'echo ================================================================',
+      'echo.',
+      'set "INSTALL_DIR=%LOCALAPPDATA%\\ClairMedecineMeddedDz"',
+      'set "LOCK_FILE=%INSTALL_DIR%\\machine.lock"',
+      'set "LAUNCHER=%USERPROFILE%\\Desktop\\ClairMedecine.Medded.dz.bat"',
+      'set "SHORTCUT=%USERPROFILE%\\Desktop\\ClairMedecine.Medded.dz.url"',
+      'set "APP_URL=' + appUrl + '"',
+      'set "LIC_KEY=' + safeKey + '"',
+      'if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"',
+      'echo [1/4] Lecture de l identifiant unique de ce PC Windows...',
+      'set "MACHINE_GUID="',
+      'for /f "tokens=3" %%A in (\'reg query "HKLM\\SOFTWARE\\Microsoft\\Cryptography" /v MachineGuid 2^>nul ^| findstr /i "MachineGuid"\') do set "MACHINE_GUID=%%A"',
+      'if "%MACHINE_GUID%"=="" set "MACHINE_GUID=%COMPUTERNAME%-%USERNAME%"',
+      'echo   [OK] Identifiant PC : %MACHINE_GUID%',
+      'echo [2/4] Enregistrement du verrou mono-PC...',
+      'if exist "%LOCK_FILE%" goto CHECK_LOCK',
+      'echo %MACHINE_GUID%^|%LIC_KEY%>"%LOCK_FILE%"',
+      'echo   [OK] Ce PC est enregistre comme poste autorise.',
+      'goto CREATE_FILES',
+      ':CHECK_LOCK',
+      'set /p STORED_LOCK=<"%LOCK_FILE%"',
+      'if "%STORED_LOCK%"=="%MACHINE_GUID%|%LIC_KEY%" goto LOCK_OK',
+      'color 0C',
+      'echo   [ERREUR] COPIE NON AUTORISEE DETECTEE !',
+      'pause',
+      'exit /b 2',
+      ':LOCK_OK',
+      'echo   [OK] Verrou valide sur ce poste d origine.',
+      ':CREATE_FILES',
+      'echo [3/4] Creation du raccourci Bureau...',
+      'echo [InternetShortcut]>"%SHORTCUT%"',
+      'echo URL=%APP_URL%>>"%SHORTCUT%"',
+      'echo [4/4] Ouverture de ClairMedecine.Medded.dz...',
+      'if exist "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" goto RUN_EDGE86',
+      'if exist "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe" goto RUN_EDGE64',
+      'if exist "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" goto RUN_CHROME64',
+      'if exist "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe" goto RUN_CHROME86',
+      'start "" "%APP_URL%"',
+      'goto DONE',
+      ':RUN_EDGE86',
+      'start "" "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" --app="%APP_URL%"',
+      'goto DONE',
+      ':RUN_EDGE64',
+      'start "" "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe" --app="%APP_URL%"',
+      'goto DONE',
+      ':RUN_CHROME64',
+      'start "" "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --app="%APP_URL%"',
+      'goto DONE',
+      ':RUN_CHROME86',
+      'start "" "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe" --app="%APP_URL%"',
+      ':DONE',
+      'echo.',
+      'echo [SUCCES] Installation terminee !',
+      'echo Un raccourci ClairMedecine.Medded.dz a ete place sur votre Bureau.',
+      'echo.',
+      'pause',
+    ];
+    const content = lines.join('\r\n') + '\r\n';
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', 'attachment; filename="Installer_ClairMedecine_Medded.bat"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(Buffer.from(content, 'utf8'));
+  });
+
   // Serve Vite dev middleware in development or built static assets in production
   const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) {
